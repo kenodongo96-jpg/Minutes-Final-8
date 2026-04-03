@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSVP System</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+<style>
+body { font-family: Arial; background:#f4f6f9; margin:0; }
+
+.container { max-width:400px; margin:50px auto; background:white; padding:20px; border-radius:10px; }
+
+input, button { width:100%; padding:10px; margin-top:10px; }
+
+button { border:none; cursor:pointer; }
+
+.btn-yes { background:green; color:white; }
+.btn-no { background:red; color:white; }
+.btn-primary { background:black; color:white; }
+
+.hidden { display:none; }
+
+.dashboard { max-width:800px; margin:30px auto; }
+
+.stat { background:white; padding:15px; margin:10px 0; }
+
+table { width:100%; border-collapse: collapse; margin-top:20px; }
+th, td { padding:10px; border-bottom:1px solid #ddd; text-align:left; }
+
+nav { background:black; color:white; padding:15px; display:flex; justify-content:space-between; }
+</style>
+</head>
+
+<body>
+
+<!-- NAV -->
+<nav>
+  <span>RSVP System</span>
+  <button onclick="logout()" style="background:red;color:white;padding:5px 10px">Logout</button>
+</nav>
+
+<!-- RSVP PAGE -->
+<div class="container" id="rsvpPage">
+  <h2>You're Invited 🎉</h2>
+
+  <input type="text" id="name" placeholder="Full Name">
+  <input type="text" id="phone" placeholder="Phone (optional)">
+
+  <button class="btn-yes" onclick="submitRSVP(true)">Yes, I'll attend</button>
+  <button class="btn-no" onclick="submitRSVP(false)">Can't make it</button>
+
+  <p id="msg"></p>
+
+  <hr>
+  <button onclick="showLogin()">Host Login</button>
+</div>
+
+<!-- LOGIN PAGE -->
+<div class="container hidden" id="loginPage">
+  <h2>Host Login 🔐</h2>
+
+  <input type="email" id="email" placeholder="Email">
+  <input type="password" id="password" placeholder="Password">
+
+  <button class="btn-primary" onclick="login()">Login</button>
+
+  <p id="loginMsg"></p>
+</div>
+
+<!-- DASHBOARD -->
+<div class="dashboard hidden" id="dashboard">
+
+  <h2>Dashboard</h2>
+
+  <div class="stat">Attending: <span id="yesCount">0</span></div>
+  <div class="stat">Declined: <span id="noCount">0</span></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Phone</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="table"></tbody>
+  </table>
+
+</div>
+
+<script>
+// 🔥 PASTE YOUR FIREBASE CONFIG HERE
+const firebaseConfig = {
+   apiKey: "AIzaSyBixwPFIBt2dyDgXKzB6Qa3A6Wkk-YkPnM",
+
+  authDomain: "rsvp-app-eb0cd.firebaseapp.com",
+
+  projectId: "rsvp-app-eb0cd",
+
+  storageBucket: "rsvp-app-eb0cd.firebasestorage.app",
+
+  messagingSenderId: "403793393242",
+
+  appId: "1:403793393242:web:0498f2e2ebac41e7e7ca63",
+
+  measurementId: "G-WH6QVSWFJC"
+
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const db = firebase.firestore();
+const auth = firebase.auth();
+
+// 🔐 YOUR EMAIL ONLY
+const HOST_EMAIL = "your@email.com";
+
+
+// RSVP FUNCTION
+async function submitRSVP(attending) {
+  const name = document.getElementById("name").value;
+
+  if (!name) {
+    document.getElementById("msg").innerText = "Enter name";
+    return;
+  }
+
+  await db.collection("rsvps").add({
+    name,
+    phone: document.getElementById("phone").value,
+    attending,
+    time: new Date()
+  });
+
+  // POP SOUND
+  if (attending) {
+    const audio = new Audio("https://www.soundjay.com/buttons/sounds/button-16.mp3");
+    audio.play();
+  }
+
+  document.getElementById("msg").innerText = attending 
+    ? "🎉 Confirmed!" 
+    : "Response saved";
+}
+
+
+// LOGIN
+async function login() {
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+
+  try {
+    await auth.signInWithEmailAndPassword(email, password);
+
+    if (email !== HOST_EMAIL) {
+      alert("Not allowed");
+      auth.signOut();
+      return;
+    }
+
+    showDashboard();
+
+  } catch {
+    document.getElementById("loginMsg").innerText = "Login failed";
+  }
+}
+
+
+// SHOW LOGIN
+function showLogin() {
+  document.getElementById("rsvpPage").classList.add("hidden");
+  document.getElementById("loginPage").classList.remove("hidden");
+}
+
+
+// SHOW DASHBOARD
+function showDashboard() {
+  document.getElementById("loginPage").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+
+  loadData();
+}
+
+
+// LOGOUT
+function logout() {
+  auth.signOut();
+  location.reload();
+}
+
+
+// REALTIME DATA
+function loadData() {
+  db.collection("rsvps").onSnapshot(snapshot => {
+
+    let yes = 0, no = 0;
+    let html = "";
+
+    snapshot.forEach(doc => {
+      const d = doc.data();
+
+      if (d.attending) yes++;
+      else no++;
+
+      html += `
+        <tr>
+          <td>${d.name}</td>
+          <td>${d.phone || "-"}</td>
+          <td>${d.attending ? "Yes" : "No"}</td>
+        </tr>
+      `;
+    });
+
+    document.getElementById("yesCount").innerText = yes;
+    document.getElementById("noCount").innerText = no;
+    document.getElementById("table").innerHTML = html;
+
+  });
+}
+
+
+// AUTO LOGIN CHECK
+auth.onAuthStateChanged(user => {
+  if (user && user.email === HOST_EMAIL) {
+    showDashboard();
+  }
+});
+</script>
+
+</body>
+</html>
